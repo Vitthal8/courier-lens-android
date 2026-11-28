@@ -52,7 +52,11 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon -Djava.awt.headless=true --stacktrace
+        run: |
+          gradle assembleDebug \
+            -Pkotlin.compiler.execution.strategy=daemon \
+            -Djava.awt.headless=true \
+            --stacktrace
 
       - name: Rename APK for Release
         run: |
@@ -65,9 +69,26 @@ jobs:
           path: app/build/outputs/apk/debug/CourierLens-v1.0-debug.apk
           if-no-files-found: error
 
-      - name: Publish APK to GitHub Releases (on version tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Direct Download APK to GitHub Releases
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-apk' }}
+          name: "CourierLens APK (Build #${{ github.run_number }})"
+          body: |
+            ### Direct Android APK Download
+            Tap **`CourierLens-v1.0-debug.apk`** under **Assets** below to download and install/update the APK directly on your Android phone (all your previously scanned data is preserved).
           files: app/build/outputs/apk/debug/CourierLens-v1.0-debug.apk
-          generate_release_notes: true
+          prerelease: false
+          make_latest: true
+
+      - name: Add Direct APK Download Link to Job Summary
+        if: github.event_name != 'pull_request'
+        run: |
+          TAG="${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-apk' }}"
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/CourierLens-v1.0-debug.apk"
+          echo "## 📦 Direct APK Download Ready" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "👉 **[Click here to download CourierLens-v1.0-debug.apk directly](${DOWNLOAD_URL})**" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Or open the **[Releases page](https://github.com/${{ github.repository }}/releases/tag/${TAG})** in your repo." >> $GITHUB_STEP_SUMMARY
