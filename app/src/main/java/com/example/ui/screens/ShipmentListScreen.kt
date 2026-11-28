@@ -38,7 +38,9 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -95,7 +97,8 @@ fun ShipmentListScreen(
     onItemClick: (ShipmentEntity) -> Unit,
     onStartCameraScan: (Boolean) -> Unit, // isBatch
     onImportPhotos: (List<Uri>) -> Unit,
-    onOpenExportDialog: () -> Unit
+    onOpenExportDialog: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     var isSearchExpanded by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
@@ -256,6 +259,17 @@ fun ShipmentListScreen(
                                 imageVector = Icons.Default.TableChart,
                                 contentDescription = "Export manifest",
                                 tint = StatusSuccess
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("open_ocr_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "OCR Envelope Settings",
+                                tint = if (uiState.ocrTemplateConfig.isTemplateActive) LogisticsAmber else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     },
@@ -465,6 +479,24 @@ fun ShipmentListScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Pick Photos")
                             }
+                        }
+
+                        TextButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("empty_state_ocr_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = LogisticsAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Configure Envelope OCR Template in Settings",
+                                color = LogisticsAmber,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }

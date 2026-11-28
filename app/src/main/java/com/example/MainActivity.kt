@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -18,7 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,16 +26,18 @@ import com.example.data.model.ShipmentEntity
 import com.example.export.ManifestExportService
 import com.example.ui.dialogs.ExportManifestDialog
 import com.example.ui.screens.CameraScannerScreen
+import com.example.ui.screens.OcrSettingsScreen
 import com.example.ui.screens.ShipmentDetailEditScreen
 import com.example.ui.screens.ShipmentListScreen
 import com.example.ui.theme.CourierLensTheme
 import com.example.ui.viewmodel.ShipmentViewModel
-import kotlinx.coroutines.launch
 
 enum class AppScreen {
     LIST,
     CAMERA,
-    DETAIL_EDIT
+    DETAIL_EDIT,
+    SETTINGS,
+    CAMERA_TEMPLATE_SAMPLE
 }
 
 class MainActivity : ComponentActivity() {
@@ -57,7 +57,6 @@ fun CourierLensApp(
     viewModel: ShipmentViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -66,14 +65,24 @@ fun CourierLensApp(
     var activeEditingShipment by remember { mutableStateOf<ShipmentEntity?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
 
-    // Android Photo Picker
+    // Android Photo Picker for normal batch gallery import
     val galleryPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(25)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            viewModel.processGalleryUris(context, uris) { count ->
+            viewModel.processGalleryUris(context, uris) {
                 currentScreen = AppScreen.LIST
             }
+        }
+    }
+
+    // Android Photo Picker for single sample envelope training from camera screen
+    val sampleTemplateGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.analyzeTemplateSampleUri(context, uri)
+            currentScreen = AppScreen.SETTINGS
         }
     }
 
@@ -96,7 +105,7 @@ fun CourierLensApp(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
+    ) { _ ->
         when (currentScreen) {
             AppScreen.LIST -> {
                 ShipmentListScreen(
@@ -122,6 +131,9 @@ fun CourierLensApp(
                     },
                     onOpenExportDialog = {
                         showExportDialog = true
+                    },
+                    onOpenSettings = {
+                        currentScreen = AppScreen.SETTINGS
                     }
                 )
             }
@@ -156,6 +168,28 @@ fun CourierLensApp(
                 )
             }
 
+            AppScreen.CAMERA_TEMPLATE_SAMPLE -> {
+                BackHandler {
+                    currentScreen = AppScreen.SETTINGS
+                }
+
+                CameraScannerScreen(
+                    isBatchModeInitially = false,
+                    onCaptured = { bitmap, _ ->
+                        viewModel.analyzeTemplateSampleBitmap(bitmap)
+                        currentScreen = AppScreen.SETTINGS
+                    },
+                    onGalleryPick = {
+                        sampleTemplateGalleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onBack = {
+                        currentScreen = AppScreen.SETTINGS
+                    }
+                )
+            }
+
             AppScreen.DETAIL_EDIT -> {
                 BackHandler {
                     currentScreen = AppScreen.LIST
@@ -172,6 +206,41 @@ fun CourierLensApp(
                     onDelete = { toDelete ->
                         viewModel.deleteShipment(toDelete)
                         currentScreen = AppScreen.LIST
+                    },
+                    onBack = {
+                        currentScreen = AppScreen.LIST
+                    }
+                )
+            }
+
+            AppScreen.SETTINGS -> {
+                BackHandler {
+                    currentScreen = AppScreen.LIST
+                }
+
+                OcrSettingsScreen(
+                    currentConfig = uiState.ocrTemplateConfig,
+                    samplePhotoPath = uiState.templateSamplePhotoPath,
+                    detectedLines = uiState.templateDetectedLines,
+                    isAnalyzingSample = uiState.isAnalyzingTemplateSample,
+                    onCaptureSampleWithCamera = {
+                        currentScreen = AppScreen.CAMERA_TEMPLATE_SAMPLE
+                    },
+                    onPickSampleFromGallery = { uri ->
+                        viewModel.analyzeTemplateSampleUri(context, uri)
+                    },
+                    onUpdateLineRole = { lineIdx, newRole ->
+                        viewModel.updateTemplateLineRole(lineIdx, newRole)
+                    },
+                    onAutoSuggestRoles = {
+                        viewModel.autoSuggestTemplateLineRoles()
+                    },
+                    onSaveTemplateSettings = { newConfig ->
+                        viewModel.saveOcrTemplateConfig(newConfig)
+                        currentScreen = AppScreen.LIST
+                    },
+                    onResetDefaultSettings = {
+                        viewModel.resetOcrTemplateConfig()
                     },
                     onBack = {
                         currentScreen = AppScreen.LIST

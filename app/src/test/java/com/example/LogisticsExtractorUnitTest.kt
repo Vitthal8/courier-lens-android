@@ -2,7 +2,7 @@ package com.example
 
 import com.example.ocr.LogisticsDataExtractor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,5 +73,35 @@ class LogisticsExtractorUnitTest {
         assertEquals("411004", extracted.pincode)
         assertEquals("Pune", extracted.city)
         assertEquals("Maharashtra", extracted.state)
+    }
+
+    @Test
+    fun testIndiaPostNoticeEnvelopeBlockAddressExtraction() {
+        val sampleOcr = """
+            Lok Adalat Notice December 2026
+            SHARADA ENTERPRISES,
+            FLAT NO A 2 GRD FLR BLDG NO 61,NISHIHANDHA
+            CHSL TILAK NAGAR
+            CHEMBUR,,MUMBAI,MAHARASHTRA,400089,INDIA.
+            +0918652018484,,+0918652018484
+            INDIA POST 130
+            BNPL NO:-NMR/DA-NM/1181/25-28
+            * J N 9 2 7 5 2 6 6 1 1 I N *
+            ,Sion-Trombay Road, Deonar, Mumbai Pin : 400088 Maharashtra
+        """.trimIndent()
+
+        val extracted = LogisticsDataExtractor.extract(sampleOcr, 4)
+
+        assertEquals("SHARADA ENTERPRISES", extracted.consigneeName)
+        assertEquals("JN927526611IN", extracted.awbNumber)
+        assertEquals("8652018484", extracted.consigneePhone)
+        assertEquals("400089", extracted.pincode)
+        assertEquals("Mumbai", extracted.city)
+        assertEquals("Maharashtra", extracted.state)
+        assertEquals("India Post / Speed Post", extracted.courierPartner)
+        assertEquals("", extracted.referenceNumber)
+        assertFalse(extracted.addressLine.contains("Lok Adalat", ignoreCase = true))
+        assertFalse(extracted.addressLine.contains("400088"))
+        assertTrue(extracted.addressLine.contains("FLAT NO A 2", ignoreCase = true))
     }
 }
